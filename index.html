@@ -265,7 +265,7 @@
       <div class="stat-grid">
         <div class="stat-box"><div class="num" id="stat-kel">15</div><div class="lbl">Kelurahan</div></div>
         <div class="stat-box"><div class="num" id="stat-kec">3</div><div class="lbl">Kecamatan</div></div>
-        <div class="stat-box"><div class="num" id="stat-penataan">16</div><div class="lbl">Zona Penataan</div></div>
+        <div class="stat-box"><div class="num" id="stat-penataan">—</div><div class="lbl">Zona Penataan</div></div>
         <div class="stat-box"><div class="num" id="stat-penduduk">—</div><div class="lbl">Total Penduduk</div></div>
       </div>
     </div>
@@ -481,7 +481,8 @@ function showInfoPenataan(p) {
   document.getElementById('info-content').innerHTML = `
     <div class="info-title">📐 Zona Penataan</div>
     <div class="info-row"><span class="info-key">Keterangan</span><span class="info-val">${p.Keterangan||'—'}</span></div>
-    <div class="info-row"><span class="info-key">Luas (km²)</span><span class="info-val">${fmtNum(p.Luas)}</span></div>
+    <div class="info-row"><span class="info-key">Kategori</span><span class="info-val">${p.Ktg_1||'—'}</span></div>
+    <div class="info-row"><span class="info-key">Luas (HA)</span><span class="info-val">${fmtNum(p.Luas)}</span></div>
     <div class="info-row"><span class="info-key">FID</span><span class="info-val">${p.fid_1||'—'}</span></div>
   `;
 }
@@ -719,6 +720,7 @@ function copyCoord(str) {
     const pr = parseInt(f.properties.PEND_PR)||0;
     return acc + lk + pr;
   }, 0);
+  document.getElementById('stat-penataan').textContent = allPenataan.length;
   document.getElementById('stat-penduduk').textContent = totalPenduduk.toLocaleString('id-ID');
   document.getElementById('header-badge').textContent =
     `${allAdmin.length} Kelurahan · ${allPenataan.length} Zona Penataan`;
