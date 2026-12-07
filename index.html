@@ -160,6 +160,28 @@
     .toggle.partial { background: #2a5480; border-color: #2a5480; }
     .toggle.partial::after { left: 9px; }
 
+    /* INPUT KOORDINAT */
+    .coord-search { display: flex; gap: 6px; margin-top: 10px; }
+    .coord-search input {
+      flex: 1; min-width: 0; padding: 7px 10px; background: #0f1923;
+      border: 1px solid #243347; color: #c8dcea; border-radius: 6px;
+      font-size: 12px; font-family: 'Courier New', monospace;
+    }
+    .coord-search input:focus { outline: none; border-color: #1c7ed6; }
+    .coord-search input::placeholder { color: #3d5a74; }
+    .coord-search button {
+      padding: 7px 12px; background: #1c3a5e; border: 1px solid #2a5480;
+      color: #74b4e8; border-radius: 6px; font-size: 12px; cursor: pointer;
+    }
+    .coord-search button:hover { background: #1c7ed6; color: #fff; border-color: #1c7ed6; }
+    .coord-sub { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+    .coord-error { font-size: 11px; color: #ff8787; line-height: 1.4; min-height: 14px; }
+    .coord-clear {
+      background: none; border: none; color: #4a7fa8; font-size: 11px;
+      cursor: pointer; text-decoration: underline; padding: 0; flex-shrink: 0;
+    }
+    .coord-clear:hover { color: #d0e6f7; }
+
     /* KOORDINAT PICKER */
     .btn-pick {
       display: flex; align-items: center; gap: 8px;
@@ -307,6 +329,15 @@
         <div class="dot"></div>
         <span id="btn-pick-label">Aktifkan Mode Klik</span>
       </button>
+      <div class="coord-search">
+        <input type="text" id="coord-input" placeholder="-6.872461, 107.565088"
+               autocomplete="off" spellcheck="false" onkeydown="if(event.key==='Enter') searchCoord()" />
+        <button onclick="searchCoord()">Cari</button>
+      </div>
+      <div class="coord-sub">
+        <div class="coord-error" id="coord-error"></div>
+        <button class="coord-clear" onclick="resetCoord()">Hapus titik</button>
+      </div>
     </div>
 
     <!-- INFO PANEL -->
@@ -714,7 +745,6 @@ function togglePicker() {
     btn.classList.remove('active');
     lbl.textContent = 'Aktifkan Mode Klik';
     mapEl.classList.remove('map-crosshair');
-    clearCoordMarker();
   }
 }
 
@@ -723,27 +753,20 @@ function clearCoordMarker() {
   if (coordLabel)  { map.removeLayer(coordLabel);  coordLabel  = null; }
 }
 
-map.on('click', function(e) {
-  if (!pickerActive) return;
-
-  const lat = e.latlng.lat.toFixed(6);
-  const lng = e.latlng.lng.toFixed(6);
+// Tampilkan titik (marker + label peta + info panel). Dipakai oleh klik peta & input koordinat.
+function placeCoordPoint(latRaw, lngRaw, fly) {
+  const lat = Number(latRaw).toFixed(6);
+  const lng = Number(lngRaw).toFixed(6);
   const coordStr = `${lat}, ${lng}`;
+  const latlng = L.latLng(lat, lng);
 
-  // Hapus marker sebelumnya
   clearCoordMarker();
 
-  // Marker titik di peta
-  coordMarker = L.circleMarker(e.latlng, {
-    radius: 7,
-    fillColor: '#1c7ed6',
-    fillOpacity: 1,
-    color: '#ffffff',
-    weight: 2
+  coordMarker = L.circleMarker(latlng, {
+    radius: 7, fillColor: '#1c7ed6', fillOpacity: 1, color: '#ffffff', weight: 2
   }).addTo(map);
 
-  // Label koordinat di peta (tooltip permanen)
-  coordLabel = L.marker(e.latlng, {
+  coordLabel = L.marker(latlng, {
     icon: L.divIcon({
       className: '',
       html: `<div class="coord-map-label">📍 ${coordStr}</div>`,
@@ -752,9 +775,7 @@ map.on('click', function(e) {
     interactive: false
   }).addTo(map);
 
-  // Tampilkan di info panel
-  const infoEl = document.getElementById('info-content');
-  infoEl.innerHTML = `
+  document.getElementById('info-content').innerHTML = `
     <div class="coord-box">
       <div class="coord-label">📍 Koordinat Titik</div>
       <div class="coord-value">${coordStr}</div>
@@ -762,19 +783,51 @@ map.on('click', function(e) {
         <span>📋</span> <span id="copy-text">Salin Koordinat</span>
       </button>
     </div>
-    <div class="info-row">
-      <span class="info-key">Latitude</span>
-      <span class="info-val">${lat}</span>
-    </div>
-    <div class="info-row">
-      <span class="info-key">Longitude</span>
-      <span class="info-val">${lng}</span>
-    </div>
+    <div class="info-row"><span class="info-key">Latitude</span><span class="info-val">${lat}</span></div>
+    <div class="info-row"><span class="info-key">Longitude</span><span class="info-val">${lng}</span></div>
     <div style="font-size:11px;color:#3d5a74;margin-top:10px;line-height:1.6;">
-      Klik titik lain di peta untuk memperbarui koordinat.
+      ${pickerActive ? 'Klik titik lain di peta untuk memperbarui koordinat.'
+                     : 'Masukkan koordinat lain, atau aktifkan mode klik, untuk memperbarui titik.'}
     </div>
   `;
+
+  if (fly) map.flyTo(latlng, Math.max(map.getZoom(), 17), { duration: 0.8 });
+}
+
+map.on('click', function(e) {
+  if (!pickerActive) return;
+  document.getElementById('coord-error').textContent = '';
+  placeCoordPoint(e.latlng.lat, e.latlng.lng, false);
 });
+
+// Parse "lat, lng" (format salinan Google Maps). Pemisah: koma, titik koma, atau spasi.
+function parseCoord(raw) {
+  const t = (raw || '').trim().replace(/[()\[\]]/g, '');
+  const m = t.match(/^(-?\d+(?:\.\d+)?)(?:\s*[,;]\s*|\s+)(-?\d+(?:\.\d+)?)$/);
+  if (!m) return { error: 'Format tidak dikenali. Contoh: -6.872461, 107.565088' };
+  const lat = parseFloat(m[1]), lng = parseFloat(m[2]);
+  if (Math.abs(lat) > 90 && Math.abs(lng) <= 90)
+    return { error: 'Urutan terbalik? Tulis latitude dulu, lalu longitude.' };
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180)
+    return { error: 'Nilai di luar rentang koordinat (lat ±90, lng ±180).' };
+  return { lat, lng };
+}
+
+function searchCoord() {
+  const errEl = document.getElementById('coord-error');
+  const r = parseCoord(document.getElementById('coord-input').value);
+  if (r.error) { errEl.textContent = r.error; return; }
+  errEl.textContent = '';
+  placeCoordPoint(r.lat, r.lng, true);
+}
+
+function resetCoord() {
+  clearCoordMarker();
+  document.getElementById('coord-input').value = '';
+  document.getElementById('coord-error').textContent = '';
+  document.getElementById('info-content').innerHTML =
+    'Klik poligon pada peta untuk melihat detail wilayah.';
+}
 
 function copyCoord(str) {
   navigator.clipboard.writeText(str).then(() => {
